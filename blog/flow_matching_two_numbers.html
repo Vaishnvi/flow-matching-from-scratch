@@ -1,0 +1,235 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Flow matching on a dataset of two numbers</title>
+<style>
+body{font-family:Georgia,'Times New Roman',serif;max-width:720px;margin:2rem auto;line-height:1.6;font-size:17px;padding:0 1rem;color:#1a1a1a;background:#fff}
+p{margin:0 0 1.1rem} img{max-width:100%;height:auto;display:block;margin:1rem auto}
+pre{background:#f5f5f5;padding:12px;font-size:12.5px;overflow-x:auto;border-radius:6px} code{font-size:13px}
+figure{margin:1.5rem 0} figcaption,em{color:#555;font-size:15px}
+.widget{border:0.5px solid #ddd;border-radius:10px;padding:14px 16px;margin:1.5rem 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px}
+.widget 
+  :root { color-scheme: light dark; }
+  .widget { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         max-width: 760px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  .widget h1 { font-size: 20px; font-weight: 500; margin: 0 0 0.5rem; }
+  .widget p  { font-size: 15px; margin: 0 0 1rem; opacity: 0.85; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 1rem; }
+  .widget label { font-size: 14px; opacity: 0.8; }
+  .widget input[type=range] { flex: 1; min-width: 160px; }
+  #nsteps-out { font-size: 14px; font-weight: 500; min-width: 150px; }
+  .widget canvas { width: 100%; height: 380px; display: block; }
+  #summary { font-size: 14px; opacity: 0.8; margin: 0.75rem 0 1rem; }
+  .widget table { width: 100%; font-size: 13px; border-collapse: collapse; }
+  .widget th, .widget td { padding: 4px 6px; border-bottom: 0.5px solid rgba(128,128,128,0.35); }
+  th { text-align: right; font-weight: 500; opacity: 0.75; } th:first-child, td:first-child { text-align: left; }
+  td { text-align: right; } td:first-child { text-align: left; }
+  code { font-size: 13px; }
+
+</style></head><body><p><strong>Flow matching on a dataset of two numbers</strong></p>
+<p>I have been reading the MIT 6.S184 notes on flow matching and
+diffusion (Holderrieth and Erives), and I got stuck in the same place
+most people seem to: Section 3, where a “conditional probability path”
+turns into a “marginal vector field” through an integral with a
+posterior inside it. The words made sense one at a time and not
+together. So I did what worked for me with GRPO: I shrank the problem
+until every number could be printed, and I wrote the code myself.</p>
+<p>The dataset is two numbers, minus 2 and 4, each with probability one
+half. That is it. Two “images”. The code is about 150 lines, runs in ten
+seconds on a laptop, and prints every quantity in the chapter. This post
+is what I learned from the printouts. Code, figures and an interactive
+page: github.com/Vaishnvi/flow-matching-from-scratch.</p>
+<div class="widget">
+<div class="row">
+  <label for="nsteps">Euler steps</label>
+  <input type="range" id="nsteps" min="0" max="5" step="1" value="2">
+  <span id="nsteps-out">n = 4, h = 0.25</span>
+  <label for="x0sel">Trace point x0</label>
+  <select id="x0sel"><option value="0.3">0.3</option><option value="-0.6">-0.6</option><option value="0.1">0.1</option><option value="1.8">1.8</option></select>
+</div>
+<canvas id="cv" role="img" aria-label="Arrow field and Euler trajectories"></canvas>
+<div id="summary" aria-live="polite"></div>
+<table id="tbl"></table>
+<script>
+const DATA=[-2,4];
+const al=t=>t, be=t=>1-t;
+function gpdf(x,m,s){return Math.exp(-0.5*((x-m)/s)**2)/(s*Math.sqrt(2*Math.PI));}
+function pcond(x,z,t){return gpdf(x,al(t)*z,be(t));}
+function ucond(x,z,t){return (z-x)/(1-t);}
+function post(x,t){const h=DATA.map(z=>pcond(x,z,t)*0.5);const s=h[0]+h[1];return s>0?[h[0]/s,h[1]/s]:[0.5,0.5];}
+function umarg(x,t){if(t>=1)return 0;const w=post(x,t);return w[0]*ucond(x,DATA[0],t)+w[1]*ucond(x,DATA[1],t);}
+const STARTS=[-1.9,-1.4,-0.9,-0.5,-0.2,0.05,0.3,0.6,1.0,1.4,1.9,2.3];
+const NS=[1,2,4,8,20,40];
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const X0=-4,X1=6;
+function sx(x){return 44+(x-X0)/(X1-X0)*(cv.width-64);} function sy(t){return cv.height-30-t*(cv.height-50);}
+function run(x0,n){const h=1/n;let x=x0,t=0;const rows=[{t,x,w:post(x,t),v:umarg(x,t)}];for(let k=0;k<n;k++){const v=umarg(x,t);x=x+h*v;t=Math.min(1,t+h);rows.push({t,x,w:post(x,Math.min(t,0.999)),v:t<1?umarg(x,t):0});}return rows;}
+function draw(){
+  const dpr=window.devicePixelRatio||1;cv.width=cv.clientWidth*dpr;cv.height=cv.clientHeight*dpr;
+  const n=NS[+document.getElementById('nsteps').value],h=1/n,x0=+document.getElementById('x0sel').value;
+  document.getElementById('nsteps-out').textContent=`n = ${n}, h = ${h.toFixed(3)}`;
+  const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+  const txt=dark?'#bbb':'#555', tick=dark?'#777':'#999';
+  ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.font=`${12*dpr}px sans-serif`;ctx.fillStyle=txt;ctx.strokeStyle=txt;ctx.lineWidth=0.6*dpr;
+  ctx.beginPath();ctx.moveTo(sx(X0),sy(0));ctx.lineTo(sx(X1),sy(0));ctx.moveTo(sx(X0),sy(0));ctx.lineTo(sx(X0),sy(1));ctx.stroke();
+  for(const xv of[-4,-2,0,2,4,6]){ctx.fillText(String(xv),sx(xv)-6*dpr,sy(0)+16*dpr);}
+  for(const tv of[0,0.25,0.5,0.75,1]){ctx.fillText('t='+tv,sx(X0)-40*dpr,sy(tv)+4*dpr);}
+  ctx.strokeStyle=tick;ctx.lineWidth=0.7*dpr;
+  for(let ti=0;ti<=9;ti++){const t=ti/10;for(let xi=0;xi<=40;xi++){const x=X0+(X1-X0)*xi/40;const v=umarg(x,t);const L=Math.max(-0.9,Math.min(0.9,v*0.12));ctx.beginPath();ctx.moveTo(sx(x),sy(t));ctx.lineTo(sx(x+L),sy(t));ctx.stroke();}}
+  for(const z of DATA){ctx.fillStyle='#1D9E75';ctx.beginPath();ctx.arc(sx(z),sy(1),5*dpr,0,7);ctx.fill();}
+  let near=0;
+  for(const s of STARTS){const rows=run(s,n);const trace=Math.abs(s-x0)<1e-9;ctx.strokeStyle=trace?'#D85A30':'#7F77DD';ctx.lineWidth=(trace?2.2:1.2)*dpr;ctx.beginPath();rows.forEach((r,i)=>{const px=sx(r.x),py=sy(r.t);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);});ctx.stroke();ctx.fillStyle=trace?'#D85A30':'#7F77DD';rows.forEach(r=>{ctx.beginPath();ctx.arc(sx(r.x),sy(r.t),(trace?3.5:2.5)*dpr,0,7);ctx.fill();});const e=rows[rows.length-1].x;if(Math.abs(e+2)<0.25||Math.abs(e-4)<0.25)near++;}
+  document.getElementById('summary').textContent=`${near} of ${STARTS.length} starting points end within 0.25 of a data point with n = ${n}. Purple: trajectories. Orange: the traced point x0 = ${x0}. Green: the data points at t = 1.`;
+  const rows=run(x0,n);const tb=document.getElementById('tbl');
+  let html=`<tr><th>t</th><th>x</th><th>w(4|x)</th><th>arrow u(x)</th><th>move = h·u</th><th>new x</th></tr>`;
+  const show=rows.length>12?[...rows.slice(0,6),null,...rows.slice(-5)]:rows;
+  show.forEach(r=>{if(r===null){html+=`<tr><td colspan="6" style="opacity:.6">… ${rows.length-11} more steps …</td></tr>`;return;}const idx=rows.indexOf(r);const last=idx===rows.length-1;html+=`<tr><td>${r.t.toFixed(3)}</td><td>${r.x.toFixed(3)}</td><td>${r.w[1].toFixed(3)}</td><td>${last?'':r.v.toFixed(3)}</td><td>${last?'':(h*r.v).toFixed(3)}</td><td>${last?'':(r.x+h*r.v).toFixed(3)}</td></tr>`;});
+  tb.innerHTML=html;
+}
+document.getElementById('nsteps').addEventListener('input',draw);
+document.getElementById('x0sel').addEventListener('change',draw);
+new ResizeObserver(draw).observe(cv);
+draw();
+</script>
+</div>
+<p><em>Twelve noise points following the exact arrows. The gray field is
+the marginal arrow at every (x, t). Green dots are the two data points
+at t = 1. With one step everything lands on the mean; with four, every
+point lands on a data point. There is a live version of this where you
+can pick the step count and read every number of one trajectory:
+vaishnvi.github.io/flow-matching-from-scratch/viz/euler_steps.html</em></p>
+<p><strong>The setup, in words</strong></p>
+<p>A flow model generates by starting at random noise and following
+arrows. At every location x and time t there is an arrow u(x, t), a
+velocity. You start at a point drawn from N(0, 1) at t = 0, move for a
+small time h at the arrow’s velocity, look up the arrow again where you
+now are, and repeat until t = 1. Where you end up is your sample.
+Training means choosing the arrows so that the endpoints look like
+data.</p>
+<p>The notes build the arrows in two steps. First, for one fixed data
+point z, the “conditional” arrow is the one that carries noise in a
+straight line to z. With the simplest schedule (x_t = t z + (1 minus t)
+ε) that arrow is (z minus x) / (1 minus t): remaining distance over
+remaining time. Second, the “marginal” arrow at a location is the
+average of the conditional arrows over all data points, each weighted by
+how plausible that data point is as the origin of this noisy location.
+That weight is the posterior p_t(x | z) p_data(z) / p_t(x). The integral
+in equation 18 is that weighted average. With two data points it is a
+sum of two terms.</p>
+<p><strong>Part 1: printing the five ingredients</strong></p>
+<p>Here is the table for t = 0.25, where the two blobs are N(minus 0.5,
+0.75 squared) and N(1.0, 0.75 squared). The columns are the two
+conditional densities, the marginal density, the two posterior weights,
+the two conditional arrows, and finally the marginal arrow.</p>
+<pre><code>    x |  p(x|-2)   p(x|4)     p(x) |  w(-2|x)   w(4|x) |  u(x|-2)   u(x|4) | u(x) marg
+-1.00 |   0.4259   0.0152   0.2206 |    0.966    0.034 |    -1.33     6.67 |     -1.06
+ 0.25 |   0.3226   0.3226   0.3226 |    0.500    0.500 |    -3.00     5.00 |      1.00
+ 1.50 |   0.0152   0.4259   0.2206 |    0.034    0.966 |    -4.67     3.33 |      3.06</code></pre>
+<p>Read the x = 1.5 row. A point at 1.5 is close to the centre of the
+“4” blob and far out in the tail of the “minus 2” blob, so the posterior
+is 96.6 percent “this came from 4”. The marginal arrow is 0.966 times
+3.33 plus 0.034 times minus 4.67, which is 3.06: almost the arrow toward
+4, pulled down a little by the small chance it is headed to minus 2. At
+x = 0.25 the two densities are identical, the posterior is 50/50, and
+the arrow is the plain average, plus 1. The point does not commit
+yet.</p>
+<figure>
+<img src="figs/fig2_posterior_arrow.png"
+alt="Posterior weight and marginal arrow as functions of x at four times" />
+<figcaption aria-hidden="true">Posterior weight and marginal arrow as
+functions of x at four times</figcaption>
+</figure>
+<p><em>Left: how sure the model is that a point at x came from 4, at
+four noise levels. Early (t = 0.1) it is unsure almost everywhere. Late
+(t = 0.9) it is a step function. Right: the resulting marginal arrow.
+Early it is a gentle push toward the dataset mean; late it is two steep
+straight lines, one to each data point, with the switch at the
+midpoint.</em></p>
+<p><strong>Part 2: following the exact arrows</strong></p>
+<p>Two thousand noise points, forty Euler steps along the exact marginal
+arrow. At t = 0.5 the cloud has split into two clumps with means minus
+0.95 and 1.92 and spreads 0.50 and 0.53, against a theory of minus 1.0
+and 2.0 with spread 0.5. At t = 1 the histogram is two spikes, 964
+points at minus 2 and 992 at 4. Noise in, dataset out, with no learning
+anywhere. This is Theorem 9 running.</p>
+<p>Then I tried fewer steps, because I wanted to know why anyone needs
+fifty.</p>
+<figure>
+<img src="figs/fig1_euler_steps.png"
+alt="Trajectories for 1, 2, 4 and 40 Euler steps" />
+<figcaption aria-hidden="true">Trajectories for 1, 2, 4 and 40 Euler
+steps</figcaption>
+</figure>
+<p>With one step everything lands on exactly 1.0, the mean of the
+dataset: at t = 0 both blobs are the same N(0, 1), so the posterior is
+50/50 everywhere, every arrow points at the mean, and one full step
+takes you there. With two steps several points land between the data
+points. With four they all land on the data, and from ten on the result
+is exact to three decimals. The reason is in the trace of a single point
+starting at 0.3 (the orange path): its posterior goes 50/50, then 35/65,
+then 0.5/99.5, then 0/100, and once it is 0/100 the arrow is a constant
+straight line to 4 and Euler follows a straight line exactly whatever
+the step size. Error only accumulates while the posterior is mixed, in
+the lower half of the plot where the gray field is curving. For images
+the posterior stays mixed much longer, so image models need many more
+steps.</p>
+<p><strong>Part 3: learning the arrows without ever seeing
+them</strong></p>
+<p>The network is a two layer MLP, two numbers in (position and time),
+one out. It never sees z. The training loop is Algorithm 3: pick a data
+point, pick a time, pick noise, form x = t z + (1 minus t) ε, and
+regress the network output at (x, t) onto z minus ε. No simulation
+during training, no marginal arrow anywhere, just squared error against
+the conditional target for whichever z was drawn.</p>
+<p>Three things in the output were worth the whole exercise.</p>
+<figure>
+<img src="figs/fig4_loss_plateau.png"
+alt="Training loss plateaus at the irreducible constant" />
+<figcaption aria-hidden="true">Training loss plateaus at the irreducible
+constant</figcaption>
+</figure>
+<p>The loss settles around 3 and never reaches zero. At the 50/50
+locations, half the training examples say “plus 5” and half say “minus
+3”, and no function of (x, t) can satisfy both. The best it can do is
+output the mean and absorb the spread as error. That residual is the
+constant C in Theorem 12, L_FM = L_CFM + C. I estimated C directly, as
+the average squared gap between the conditional targets and the exact
+marginal arrow, and got 3.06; both training runs flatten onto that line.
+If you train a diffusion model and the loss stops well above zero, this
+is why.</p>
+<p>The learned arrows match the exact ones where points actually are. At
+(1.5, 0.25) the network says 3.01 and the exact answer is 3.06. It was
+never told about posteriors; 96 percent of the examples that landed near
+that location simply carried a “toward 4” target, and regression
+averaged them. Where no points ever land, the network is wrong and it
+does not matter. At (0.25, 0.9) the exact arrow is minus 22.5 and the
+network says minus 6.3; p_t(x) is zero there, nothing is ever trained
+there, and no sampled point ever visits there either.</p>
+<figure>
+<img src="figs/fig3_histograms.png"
+alt="Histograms of endpoints: exact arrows, small network, larger network" />
+<figcaption aria-hidden="true">Histograms of endpoints: exact arrows,
+small network, larger network</figcaption>
+</figure>
+<p>And one I got wrong before I measured it. The first histogram from
+the learned sampler looked like it undershot the data: most mass in the
+bin just short of minus 2 and the bin just short of 4. I assumed the
+late time arrows, which blow up like 1 over (1 minus t), were being
+under-fit, and that clamping t to 0.99 would fix it. When I printed the
+cluster means instead of looking at bins, they were minus 1.98 and 3.99:
+centred correctly, just spread out (standard deviation 0.12). The bin
+edges sat exactly on the data points and were splitting each spike in
+two. Clamping t did nothing. Training longer with a wider network and a
+decaying learning rate brought the spread down to 0.035 (right panel).
+The lesson is older than flow matching: when a check disagrees with the
+method, suspect the check first.</p>
+<p><strong>Why I care about this particular toy</strong></p>
+<p>A diffusion or flow policy for a robot is this exact object with a
+different x. Instead of one number, x is a chunk of actions, fifty by
+fourteen joint positions in pi zero, and the arrow network is
+conditioned on camera images. The training loop is Algorithm 3 line for
+line. The sampler is the Euler loop line for line. I wanted to be able
+to read that code and see the two number case underneath it, and now I
+can.</p>
+<p>Next: Section 4 (the same thing with noise added to the sampler,
+which is what makes it a “diffusion” model), then the course labs, where
+Lab 3 trains the same recipe on MNIST with a U-Net.</p>
+</body></html>

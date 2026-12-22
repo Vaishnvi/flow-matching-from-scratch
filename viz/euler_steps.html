@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Euler steps along the exact marginal arrow field (two-point flow matching)</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         max-width: 760px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  h1 { font-size: 20px; font-weight: 500; margin: 0 0 0.5rem; }
+  p  { font-size: 15px; margin: 0 0 1rem; opacity: 0.85; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 1rem; }
+  label { font-size: 14px; opacity: 0.8; }
+  input[type=range] { flex: 1; min-width: 160px; }
+  #nsteps-out { font-size: 14px; font-weight: 500; min-width: 150px; }
+  canvas { width: 100%; height: 380px; display: block; }
+  #summary { font-size: 14px; opacity: 0.8; margin: 0.75rem 0 1rem; }
+  table { width: 100%; font-size: 13px; border-collapse: collapse; }
+  th, td { padding: 4px 6px; border-bottom: 0.5px solid rgba(128,128,128,0.35); }
+  th { text-align: right; font-weight: 500; opacity: 0.75; } th:first-child, td:first-child { text-align: left; }
+  td { text-align: right; } td:first-child { text-align: left; }
+  code { font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Euler steps along the exact marginal arrow field</h1>
+<p>Dataset {−2, 4}, path x<sub>t</sub> = t·z + (1−t)·ε. Gray ticks are the marginal arrow u<sub>t</sub>(x) (eq. 18), length proportional to velocity.
+Twelve starting points follow the arrows with the Euler rule x ← x + h·u(x, t). Change the number of steps and watch where they land.
+Companion to <code>toy_flow.py</code>.</p>
+<div class="row">
+  <label for="nsteps">Euler steps</label>
+  <input type="range" id="nsteps" min="0" max="5" step="1" value="2">
+  <span id="nsteps-out">n = 4, h = 0.25</span>
+  <label for="x0sel">Trace point x0</label>
+  <select id="x0sel"><option value="0.3">0.3</option><option value="-0.6">-0.6</option><option value="0.1">0.1</option><option value="1.8">1.8</option></select>
+</div>
+<canvas id="cv" role="img" aria-label="Arrow field and Euler trajectories"></canvas>
+<div id="summary" aria-live="polite"></div>
+<table id="tbl"></table>
+<script>
+const DATA=[-2,4];
+const al=t=>t, be=t=>1-t;
+function gpdf(x,m,s){return Math.exp(-0.5*((x-m)/s)**2)/(s*Math.sqrt(2*Math.PI));}
+function pcond(x,z,t){return gpdf(x,al(t)*z,be(t));}
+function ucond(x,z,t){return (z-x)/(1-t);}
+function post(x,t){const h=DATA.map(z=>pcond(x,z,t)*0.5);const s=h[0]+h[1];return s>0?[h[0]/s,h[1]/s]:[0.5,0.5];}
+function umarg(x,t){if(t>=1)return 0;const w=post(x,t);return w[0]*ucond(x,DATA[0],t)+w[1]*ucond(x,DATA[1],t);}
+const STARTS=[-1.9,-1.4,-0.9,-0.5,-0.2,0.05,0.3,0.6,1.0,1.4,1.9,2.3];
+const NS=[1,2,4,8,20,40];
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const X0=-4,X1=6;
+function sx(x){return 44+(x-X0)/(X1-X0)*(cv.width-64);} function sy(t){return cv.height-30-t*(cv.height-50);}
+function run(x0,n){const h=1/n;let x=x0,t=0;const rows=[{t,x,w:post(x,t),v:umarg(x,t)}];for(let k=0;k<n;k++){const v=umarg(x,t);x=x+h*v;t=Math.min(1,t+h);rows.push({t,x,w:post(x,Math.min(t,0.999)),v:t<1?umarg(x,t):0});}return rows;}
+function draw(){
+  const dpr=window.devicePixelRatio||1;cv.width=cv.clientWidth*dpr;cv.height=cv.clientHeight*dpr;
+  const n=NS[+document.getElementById('nsteps').value],h=1/n,x0=+document.getElementById('x0sel').value;
+  document.getElementById('nsteps-out').textContent=`n = ${n}, h = ${h.toFixed(3)}`;
+  const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+  const txt=dark?'#bbb':'#555', tick=dark?'#777':'#999';
+  ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.font=`${12*dpr}px sans-serif`;ctx.fillStyle=txt;ctx.strokeStyle=txt;ctx.lineWidth=0.6*dpr;
+  ctx.beginPath();ctx.moveTo(sx(X0),sy(0));ctx.lineTo(sx(X1),sy(0));ctx.moveTo(sx(X0),sy(0));ctx.lineTo(sx(X0),sy(1));ctx.stroke();
+  for(const xv of[-4,-2,0,2,4,6]){ctx.fillText(String(xv),sx(xv)-6*dpr,sy(0)+16*dpr);}
+  for(const tv of[0,0.25,0.5,0.75,1]){ctx.fillText('t='+tv,sx(X0)-40*dpr,sy(tv)+4*dpr);}
+  ctx.strokeStyle=tick;ctx.lineWidth=0.7*dpr;
+  for(let ti=0;ti<=9;ti++){const t=ti/10;for(let xi=0;xi<=40;xi++){const x=X0+(X1-X0)*xi/40;const v=umarg(x,t);const L=Math.max(-0.9,Math.min(0.9,v*0.12));ctx.beginPath();ctx.moveTo(sx(x),sy(t));ctx.lineTo(sx(x+L),sy(t));ctx.stroke();}}
+  for(const z of DATA){ctx.fillStyle='#1D9E75';ctx.beginPath();ctx.arc(sx(z),sy(1),5*dpr,0,7);ctx.fill();}
+  let near=0;
+  for(const s of STARTS){const rows=run(s,n);const trace=Math.abs(s-x0)<1e-9;ctx.strokeStyle=trace?'#D85A30':'#7F77DD';ctx.lineWidth=(trace?2.2:1.2)*dpr;ctx.beginPath();rows.forEach((r,i)=>{const px=sx(r.x),py=sy(r.t);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);});ctx.stroke();ctx.fillStyle=trace?'#D85A30':'#7F77DD';rows.forEach(r=>{ctx.beginPath();ctx.arc(sx(r.x),sy(r.t),(trace?3.5:2.5)*dpr,0,7);ctx.fill();});const e=rows[rows.length-1].x;if(Math.abs(e+2)<0.25||Math.abs(e-4)<0.25)near++;}
+  document.getElementById('summary').textContent=`${near} of ${STARTS.length} starting points end within 0.25 of a data point with n = ${n}. Purple: trajectories. Orange: the traced point x0 = ${x0}. Green: the data points at t = 1.`;
+  const rows=run(x0,n);const tb=document.getElementById('tbl');
+  let html=`<tr><th>t</th><th>x</th><th>w(4|x)</th><th>arrow u(x)</th><th>move = h·u</th><th>new x</th></tr>`;
+  const show=rows.length>12?[...rows.slice(0,6),null,...rows.slice(-5)]:rows;
+  show.forEach(r=>{if(r===null){html+=`<tr><td colspan="6" style="opacity:.6">… ${rows.length-11} more steps …</td></tr>`;return;}const idx=rows.indexOf(r);const last=idx===rows.length-1;html+=`<tr><td>${r.t.toFixed(3)}</td><td>${r.x.toFixed(3)}</td><td>${r.w[1].toFixed(3)}</td><td>${last?'':r.v.toFixed(3)}</td><td>${last?'':(h*r.v).toFixed(3)}</td><td>${last?'':(r.x+h*r.v).toFixed(3)}</td></tr>`;});
+  tb.innerHTML=html;
+}
+document.getElementById('nsteps').addEventListener('input',draw);
+document.getElementById('x0sel').addEventListener('change',draw);
+new ResizeObserver(draw).observe(cv);
+draw();
+</script>
+</body>
+</html>
