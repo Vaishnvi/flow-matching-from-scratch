@@ -35,7 +35,7 @@ With the default small network (64 hidden, 4k iterations) the learned sampler's 
 
 ## `blog/`
 
-The write-up, *Flow matching on a dataset of two numbers*, as Markdown (for Substack), as HTML with the interactive Euler-steps widget embedded inline ([read it live](https://vaishnvi.github.io/flow-matching-from-scratch/blog/flow_matching_two_numbers.html)), and as PDF. `blog/figs/` has the four figures and the GIF, all generated from `toy_flow.py`'s functions.
+The write-up, *Flow matching on a dataset of two numbers*, is published on Substack: https://vaishnavikhindkar.substack.com/p/an-interesting-toy-flow-matching. This folder has the source as Markdown, as HTML with the interactive Euler-steps widget embedded inline, and as PDF. `blog/figs/` has the four figures and the GIF, all generated from `toy_flow.py`'s functions.
 
 ## `viz/euler_steps.html`
 
