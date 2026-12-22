@@ -35,11 +35,11 @@ With the default small network (64 hidden, 4k iterations) the learned sampler's 
 
 ## `blog/`
 
-The write-up, *Flow matching on a dataset of two numbers*, as Markdown (for Substack), as HTML with the interactive Euler-steps widget embedded inline, and as PDF. `blog/figs/` has the four figures and the GIF, all generated from `toy_flow.py`'s functions.
+The write-up, *Flow matching on a dataset of two numbers*, as Markdown (for Substack), as HTML with the interactive Euler-steps widget embedded inline ([read it live](https://vaishnvi.github.io/flow-matching-from-scratch/blog/flow_matching_two_numbers.html)), and as PDF. `blog/figs/` has the four figures and the GIF, all generated from `toy_flow.py`'s functions.
 
 ## `viz/euler_steps.html`
 
-A standalone page (no dependencies) showing the exact marginal arrow field as gray ticks over (x, t), twelve Euler trajectories for a selectable number of steps (1 to 40), and a step-by-step table for one traced point: position, posterior weight, arrow, move = h·arrow, new position. Open it in a browser.
+A standalone page (no dependencies) showing the exact marginal arrow field as gray ticks over (x, t), twelve Euler trajectories for a selectable number of steps (1 to 40), and a step-by-step table for one traced point: position, posterior weight, arrow, move = h·arrow, new position. Open it in a browser, or view it live at https://vaishnvi.github.io/flow-matching-from-scratch/viz/euler_steps.html.
 
 ## Notes
 
